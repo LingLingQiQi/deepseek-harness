@@ -393,9 +393,14 @@ export class SessionCommandController {
           )
         }
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
-        if (request.mode === 'steer') agent.steer(message)
-        else agent.followup(message)
-        binding.commit()
+        const deliver = (): Promise<SessionPromptValue> => {
+          if (request.mode === 'steer') agent.steer(message)
+          else agent.followup(message)
+          binding.commit()
+          return Promise.resolve({ accepted: true })
+        }
+        // await required: deliver (binding.commit) must run before the using-binding disposes
+        return await this.ctx.waterfall('session/pre-prompt', { agent, message, request, source }, deliver)
       } catch (error) {
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
         if (remoteErrorOf(error) !== undefined) throw error
@@ -405,7 +410,6 @@ export class SessionCommandController {
         const reason = String(error)
         throw new RemoteError('session/agent-busy', `prompt rejected: ${reason}`, { reason })
       }
-      return { accepted: true }
     }
     return hasImage ? this.agents.serializeImageAdmission(agent, admit) : admit()
   }
