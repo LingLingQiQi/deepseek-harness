@@ -1,13 +1,13 @@
 /** Browser-safe request, result, and lifecycle vocabulary for the Session Remote service. */
 
-import type {} from '@deepseek-ai/dsh-agent/types'
+import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
 import type {
   ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/types'
-import type { LlmModelBadge, TextBlock } from '@deepseek-ai/dsh-llm'
+import type { LlmModelBadge, MessageSource, TextBlock, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionOrigin, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
@@ -328,6 +328,18 @@ export interface SessionPromptRequest {
 /** Receipt after one prompt enters the target Agent inbox. */
 export interface SessionPromptValue {
   readonly accepted: true
+}
+
+/** Payload of the `session/pre-prompt` waterfall: a user prompt about to enter a Session's inbox. */
+export interface SessionPrePromptEvent {
+  /** The Agent that owns the target Session. */
+  readonly agent: Agent
+  /** The constructed user message, before it enters the inbox. */
+  readonly message: UserMessage
+  /** The original prompt request (mode, content, requestId). */
+  readonly request: SessionPromptRequest
+  /** The caller source recorded on the message. */
+  readonly source: MessageSource
 }
 
 /** Durable image read request. */
@@ -704,6 +716,14 @@ declare module '@deepseek-ai/cordis' {
      * @param message - user-safe failure chain.
      */
     'api-session/error'(sessionId: SessionId, message: string): void
+    /**
+     * A user prompt is about to enter a Session's inbox; listeners may echo or redirect it and
+     * short-circuit the default followup/steer by not calling next().
+     * @param event - the agent, the constructed user message, the original request and caller source.
+     * @param next - the rest of the waterfall; call it to let the prompt followup/steer as usual.
+     * @mode waterfall
+     */
+    'session/pre-prompt'(event: SessionPrePromptEvent, next: () => Promise<SessionPromptValue>): Promise<SessionPromptValue>
   }
 }
 
